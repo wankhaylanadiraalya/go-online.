@@ -1,0 +1,456 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bobo's Beach Adventure</title>
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;text-align:center;font-family:Arial;
+  background:linear-gradient(#8ce5f2,#fff0c2);
+  color:#69472e;
+}
+h1{color:#e47d35}
+.game{width:min(900px,96%);margin:auto}
+canvas{
+  width:100%;background:#8ce5f2;
+  border:5px solid white;border-radius:16px;
+}
+.info,.buttons{
+  display:flex;justify-content:center;
+  gap:15px;flex-wrap:wrap;margin:12px;
+  font-weight:bold;
+}
+button{
+  border:0;border-radius:12px;padding:12px 18px;
+  background:#ffb34d;color:#573719;
+  font-weight:bold;cursor:pointer;
+}
+</style>
+</head>
+<body>
+<div class="game">
+<h1>🐰 Bobo's Beach Adventure 🏖️</h1>
+<p>Bantu Bobo mengumpulkan wortel!</p>
+
+<div class="info">
+<span id="score">🥕 Skor: 0</span>
+<span id="lives">❤️ Nyawa: 3</span>
+<span id="best">🏆 Rekor: 0</span>
+</div>
+
+<canvas id="game" width="900" height="440"></canvas>
+
+<div class="buttons">
+<button id="jump">⬆ LOMPAT</button>
+<button id="left">⬅ KIRI</button>
+<button id="right">KANAN ➡</button>
+<button id="start">▶ MULAI / ULANGI</button>
+</div>
+<p>SPACE / ↑ = Lompat | ← → = Bergerak</p>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+const scoreText=document.getElementById("score");
+const livesText=document.getElementById("lives");
+const bestText=document.getElementById("best");
+
+let score=0,lives=3,frame=0;
+let running=false,gameOver=false;
+let speed=4,items=[],particles=[];
+let best=Number(localStorage.getItem("boboBest")||0);
+
+const ground=350;
+const player={
+ x:100,y:292,w:52,h:58,
+ vy:0,onGround:true,inv:0,eat:0
+};
+const keys={left:false,right:false};
+
+function info(){
+ scoreText.textContent="🥕 Skor: "+score;
+ livesText.textContent="❤️ Nyawa: "+lives;
+ bestText.textContent="🏆 Rekor: "+best;
+}
+
+function startGame(){
+ score=0;lives=3;frame=0;speed=4;
+ items=[];particles=[];
+ running=true;gameOver=false;
+ player.x=100;player.y=ground-player.h;
+ player.vy=0;player.onGround=true;
+ player.inv=0;player.eat=0;
+ info();
+}
+
+function jump(){
+ if(!running)return;
+ if(player.onGround){
+  player.vy=-14;
+  player.onGround=false;
+ }
+}
+
+function cloud(x,y){
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.arc(x,y,18,0,7);
+ ctx.arc(x+23,y-8,22,0,7);
+ ctx.arc(x+46,y,18,0,7);
+ ctx.fill();
+}
+
+function palm(x,y){
+ ctx.strokeStyle="#9b6336";
+ ctx.lineWidth=9;
+ ctx.beginPath();
+ ctx.moveTo(x,y);
+ ctx.quadraticCurveTo(x+10,y-35,x,y-75);
+ ctx.stroke();
+
+ ctx.strokeStyle="#348d55";
+ ctx.lineWidth=7;
+ for(let i=0;i<5;i++){
+  let a=-2.8+i*1.1;
+  ctx.beginPath();
+  ctx.moveTo(x,y-75);
+  ctx.lineTo(x+Math.cos(a)*55,y-75+Math.sin(a)*30);
+  ctx.stroke();
+ }
+}
+
+function background(){
+ let sky=ctx.createLinearGradient(0,0,0,350);
+ sky.addColorStop(0,"#70d9ef");
+ sky.addColorStop(1,"#d8f8f2");
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,900,350);
+
+ ctx.fillStyle="#ffe477";
+ ctx.beginPath();
+ ctx.arc(770,75,38,0,7);
+ ctx.fill();
+
+ cloud(130,80);
+ cloud(450,110);
+
+ ctx.fillStyle="#35b9dd";
+ ctx.fillRect(0,230,900,70);
+
+ ctx.strokeStyle="#b8f5fa";
+ ctx.lineWidth=3;
+ for(let x=0;x<900;x+=90){
+  ctx.beginPath();
+  ctx.moveTo(x+(frame%90),250);
+  ctx.quadraticCurveTo(x+20+(frame%90),240,x+45+(frame%90),250);
+  ctx.stroke();
+ }
+
+ ctx.fillStyle="#f5d18a";
+ ctx.fillRect(0,290,900,150);
+
+ ctx.fillStyle="#e6b86f";
+ for(let i=0;i<30;i++){
+  let x=(i*90-frame)%900;
+  ctx.beginPath();
+  ctx.arc((x+900)%900,380+(i%4)*12,2,0,7);
+  ctx.fill();
+ }
+
+ palm(35,300);
+ palm(830,300);
+}
+
+function bobo(){
+ if(player.inv>0&&Math.floor(frame/5)%2===0)return;
+
+ let x=player.x,y=player.y;
+
+ // Telinga
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.ellipse(x+17,y+9,8,23,-.2,0,7);
+ ctx.ellipse(x+35,y+9,8,23,.2,0,7);
+ ctx.fill();
+
+ ctx.fillStyle="#f5a6b6";
+ ctx.beginPath();
+ ctx.ellipse(x+17,y+9,3,15,-.2,0,7);
+ ctx.ellipse(x+35,y+9,3,15,.2,0,7);
+ ctx.fill();
+
+ // Badan dan kepala
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.ellipse(x+27,y+40,22,18,0,0,7);
+ ctx.arc(x+27,y+22,21,0,7);
+ ctx.fill();
+
+ // Pipi
+ ctx.fillStyle="#ffb4bf";
+ ctx.beginPath();
+ ctx.arc(x+10,y+28,5,0,7);
+ ctx.arc(x+44,y+28,5,0,7);
+ ctx.fill();
+
+ // Mata
+ ctx.fillStyle="#49352e";
+ ctx.beginPath();
+ ctx.arc(x+20,y+20,2.5,0,7);
+ ctx.arc(x+34,y+20,2.5,0,7);
+ ctx.fill();
+
+ // Hidung
+ ctx.fillStyle="#ed8d9e";
+ ctx.beginPath();
+ ctx.arc(x+27,y+27,3,0,7);
+ ctx.fill();
+
+ // Efek mulut makan
+ if(player.eat>0){
+  ctx.fillStyle="#87453e";
+  ctx.beginPath();
+  ctx.ellipse(x+27,y+34,5,player.eat%6<3?5:3,0,0,7);
+  ctx.fill();
+
+  ctx.font="bold 16px Arial";
+  ctx.fillStyle="#fff";
+  ctx.textAlign="center";
+  ctx.fillText("NYAM!",x+27,y-12);
+ }else{
+  ctx.strokeStyle="#87453e";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.arc(x+27,y+30,4,.2,3);
+  ctx.stroke();
+ }
+
+ // Kaki
+ ctx.fillStyle="white";
+ ctx.beginPath();
+ ctx.ellipse(x+17,y+54,9,5,0,0,7);
+ ctx.ellipse(x+38,y+54,9,5,0,0,7);
+ ctx.fill();
+}
+
+function spawn(){
+ let r=Math.random();
+ let type=r<.48?"carrot":
+          r<.63?"gold":
+          r<.82?"crab":"rock";
+
+ let y=(type==="carrot"||type==="gold")
+ ? ground-70-Math.random()*90:ground-38;
+
+ items.push({type,x:920,y,size:38});
+}
+
+function drawItem(it){
+ let emoji={
+  carrot:"🥕",
+  gold:"🥕",
+  crab:"🦀",
+  rock:"🪨"
+ };
+ ctx.textAlign="center";
+ ctx.font="34px Arial";
+
+ if(it.type==="gold"){
+  ctx.shadowColor="gold";
+  ctx.shadowBlur=18;
+ }
+ ctx.fillText(emoji[it.type],it.x+19,it.y+38);
+ ctx.shadowBlur=0;
+
+ if(it.type==="gold"){
+  ctx.font="17px Arial";
+  ctx.fillText("✨",it.x+19,it.y-2);
+ }
+}
+
+function hit(a,b){
+ return a.x+8<b.x+b.size-8 &&
+ a.x+a.w-8>b.x+8 &&
+ a.y+8<b.y+b.size-5 &&
+ a.y+a.h-5>b.y+5;
+}
+
+function burst(x,y,color){
+ for(let i=0;i<12;i++){
+  particles.push({
+   x,y,
+   vx:(Math.random()-.5)*6,
+   vy:(Math.random()-.7)*6,
+   life:25,color
+  });
+ }
+}
+
+function loseLife(){
+ if(player.inv>0)return;
+ lives--;
+ player.inv=90;
+ burst(player.x+25,player.y+25,"#ff7777");
+ info();
+
+ if(lives<=0){
+  running=false;
+  gameOver=true;
+ }
+}
+
+function update(){
+ if(!running)return;
+
+ frame++;
+ speed=4+Math.min(score/180,3);
+
+ if(keys.left)player.x-=4;
+ if(keys.right)player.x+=4;
+
+ player.x=Math.max(0,Math.min(848,player.x));
+
+ player.vy+=.65;
+ player.y+=player.vy;
+
+ if(player.y+player.h>=ground){
+  player.y=ground-player.h;
+  player.vy=0;
+  player.onGround=true;
+ }
+
+ if(player.inv>0)player.inv--;
+ if(player.eat>0)player.eat--;
+
+ if(frame%85===0)spawn();
+
+ for(let i=items.length-1;i>=0;i--){
+  let it=items[i];
+  it.x-=speed;
+
+  if(hit(player,it)){
+   if(it.type==="carrot"||it.type==="gold"){
+    let points=it.type==="gold"?50:10;
+    score+=points;
+    player.eat=30;
+
+    burst(
+     it.x+19,it.y+19,
+     it.type==="gold"?"gold":"#ff9b42"
+    );
+
+    if(score>best){
+     best=score;
+     localStorage.setItem("boboBest",best);
+    }
+
+    info();
+   }else{
+    loseLife();
+   }
+
+   items.splice(i,1);
+   continue;
+  }
+
+  if(it.x<-50)items.splice(i,1);
+ }
+
+ for(let i=particles.length-1;i>=0;i--){
+  let p=particles[i];
+  p.x+=p.vx;
+  p.y+=p.vy;
+  p.life--;
+  if(p.life<=0)particles.splice(i,1);
+ }
+}
+
+function draw(){
+ background();
+
+ items.forEach(drawItem);
+ bobo();
+
+ particles.forEach(p=>{
+  ctx.globalAlpha=p.life/25;
+  ctx.fillStyle=p.color;
+  ctx.fillRect(p.x,p.y,5,5);
+ });
+ ctx.globalAlpha=1;
+
+ if(!running){
+  ctx.fillStyle="rgba(30,50,60,.55)";
+  ctx.fillRect(0,0,900,440);
+
+  ctx.textAlign="center";
+  ctx.fillStyle="white";
+  ctx.font="bold 42px Arial";
+  ctx.fillText(
+   gameOver?"GAME OVER!":"BOBO'S BEACH ADVENTURE",
+   450,175
+  );
+
+  ctx.font="24px Arial";
+  ctx.fillText(
+   gameOver?"Skor akhir: "+score:"Tekan MULAI untuk bermain",
+   450,225
+  );
+
+  ctx.font="19px Arial";
+  ctx.fillText("Kumpulkan wortel dan hindari rintangan!",450,270);
+ }
+}
+
+function loop(){
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+
+// Keyboard
+document.addEventListener("keydown",e=>{
+ if(["ArrowUp","ArrowLeft","ArrowRight"," "].includes(e.key))
+  e.preventDefault();
+
+ if(e.key===" "||e.key==="ArrowUp")jump();
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")
+  keys.left=true;
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")
+  keys.right=true;
+});
+
+document.addEventListener("keyup",e=>{
+ if(e.key==="ArrowLeft"||e.key.toLowerCase()==="a")
+  keys.left=false;
+ if(e.key==="ArrowRight"||e.key.toLowerCase()==="d")
+  keys.right=false;
+});
+
+// Tombol
+document.getElementById("start").onclick=startGame;
+document.getElementById("jump").onclick=jump;
+
+function hold(id,key){
+ let btn=document.getElementById(id);
+ btn.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  keys[key]=true;
+ });
+ ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+  btn.addEventListener(ev,()=>keys[key]=false);
+ });
+}
+
+hold("left","left");
+hold("right","right");
+
+info();
+loop();
+</script>
+</body>
+</html>
